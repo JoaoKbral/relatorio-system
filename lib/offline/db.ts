@@ -131,6 +131,11 @@ export async function savePeople(churchId: number, people: CachedPerson[]): Prom
   await run(PEOPLE, "readwrite", (s) => s.put({ churchId, savedAt: Date.now(), people } satisfies PeopleEntry));
 }
 
+/** Removes every church's saved people list (names and roles) from this device. */
+export async function clearPeople(): Promise<void> {
+  await run(PEOPLE, "readwrite", (s) => s.clear());
+}
+
 export async function loadPeople(churchId: number): Promise<CachedPerson[] | null> {
   const entry = await run<PeopleEntry | undefined>(PEOPLE, "readonly", (s) => s.get(churchId));
   return entry?.people ?? null;

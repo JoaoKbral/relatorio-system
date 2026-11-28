@@ -18,6 +18,12 @@ export async function PUT(
     return NextResponse.json({ error: 'Não encontrado' }, { status: 404 })
   }
 
+  // Same rule as DELETE: an admin cannot demote, deactivate or re-enable
+  // themselves; another admin has to do it.
+  if (existing.id === result.data.userId && (role !== undefined || active !== undefined)) {
+    return NextResponse.json({ error: 'Não é possível alterar seu próprio usuário' }, { status: 400 })
+  }
+
   const user = await prisma.user.update({
     where: { id: Number(id) },
     data: {

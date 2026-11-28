@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { verifyPassword, hashPassword } from '@/lib/password'
-import { encrypt } from '@/lib/session'
+import { encrypt, setSessionCookie } from '@/lib/session'
+import { rejectNonJson } from '@/lib/auth'
 
 // Dummy hash used when the user is not found, to prevent timing-based email enumeration.
 // We run bcrypt anyway so the response time is indistinguishable from a bad-password response.
@@ -12,6 +13,9 @@ async function getDummyHash() {
 }
 
 export async function POST(request: NextRequest) {
+  const notJson = rejectNonJson(request)
+  if (notJson) return notJson
+
   const { email, password } = await request.json()
 
   if (!email || !password) {
@@ -29,14 +33,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Credenciais inválidas' }, { status: 401 })
   }
 
-  if (user.role !== 'SUPER_ADMIN' && user.church?.status !== 'ACTIVE') {
-    await verifyPassword(String(password), await getDummyHash())
-    return NextResponse.json({ error: 'Igreja inativa ou suspensa' }, { status: 403 })
-  }
-
   const valid = await verifyPassword(String(password), user.passwordHash)
   if (!valid) {
     return NextResponse.json({ error: 'Credenciais inválidas' }, { status: 401 })
+  }
+
+  // Only reveal the church status to someone who knows the password; otherwise
+  // this message would tell anyone that the email has an account.
+  if (user.role !== 'SUPER_ADMIN' && user.church?.status !== 'ACTIVE') {
+    return NextResponse.json({ error: 'Igreja inativa ou suspensa' }, { status: 403 })
   }
 
   const token = await encrypt({
@@ -45,16 +50,10 @@ export async function POST(request: NextRequest) {
     churchId: user.churchId ?? null,
     churchName: user.church?.name ?? null,
     role: user.role,
+    sessionVersion: user.sessionVersion,
   })
 
   const response = NextResponse.json({ ok: true }, { status: 200 })
-  response.cookies.set('session', token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    path: '/',
-    maxAge: 60 * 60 * 24 * 7,
-  })
-
+  setSessionCookie(response, token)
   return response
 }

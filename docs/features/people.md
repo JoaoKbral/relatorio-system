@@ -23,6 +23,7 @@ Each church keeps a list of people with roles (Pastor, Diácono, Tesoureiro, Mem
 ## Decisions and gotchas
 - Use `$queryRaw` with `unaccent` for name lookups. Prisma `contains` with `mode: "insensitive"` ignores case but not accents. The `unaccent` extension must exist in the database.
 - There is no unique constraint on `(churchId, name)`, so duplicates exist (for example two spellings of the same person). Both then appear in checklists; a report links to whichever was picked.
+- Find-or-create in POST matches with `lower(unaccent(name)) = lower(unaccent(input))`, like `ensurePeopleExist` in `lib/reports.ts`. It used to use `ILIKE` without escaping, so a name with `%` or `_` matched someone else and returned them instead of creating the person.
 - Find-or-create in POST only checks active people, so using a deactivated person's name creates a new, active duplicate.
 - Signature cleanup uses a local threshold, not a fixed or whole-image cut-off. Fixed cut-offs (225/140) failed on grey phone photos. A whole-image Otsu threshold turned a shadow in the corner of a real photo into a large black area. Do not choose the polarity from the median brightness: that real photo's paper was only about 119/255, which looked like a dark background.
 - `NameAutocomplete` must search only from user input; see [Service reports](service-reports.md).

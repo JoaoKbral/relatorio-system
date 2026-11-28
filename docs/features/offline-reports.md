@@ -12,7 +12,7 @@ The app can be installed on a phone and a new service report can be filled in wi
 - `lib/offline/post-report.ts` - POST with a 20 s timeout, sorted into ok / invalid (400) / auth (401, 403) / retry; `newClientId()`
 - `lib/offline/sync.ts` - sends the outbox oldest first, one run at a time (Web Locks across tabs)
 - `lib/offline/people.ts` - people list from `GET /api/pessoas?limit=2000` with a device fallback; offline name search
-- `lib/offline/clear.ts` - removes the saved pages on login and logout
+- `lib/offline/clear.ts` - `clearOfflineData`: removes the saved pages and the people list on login and logout
 - `app/culto/novo/page.tsx`, `app/pendentes/page.tsx` - save to the device on failure; list, edit, delete and send pending reports
 - `prisma/migrations/20261112000000_report_client_id` - `Report.clientId` and unique `(churchId, clientId)`
 
@@ -31,7 +31,7 @@ The app can be installed on a phone and a new service report can be filled in wi
 - iOS Safari has no Background Sync, so sending only happens while the app is open. That's why the pending bar and the "Enviar todos" button exist.
 - `proxy.ts` must let `manifest.webmanifest`, `sw.js`, `offline.html` and `icons/` through without a session. Otherwise install and SW registration break while logged out.
 - The manifest stays generic: browsers fetch it without cookies, so it can't show the user's church. That's also why "IEQ Canto do Mar" was removed.
-- Saved pages contain the church's data, so login and logout delete the `pages-*` caches. Pending reports are kept, scoped by `churchId`. Logout warns when some are unsent.
+- Saved pages and the people list (names and roles) are church data, so login and logout delete the `pages-*` caches and clear the IndexedDB `people` store. The browser stores them unencrypted, so on a shared phone anyone with access to the browser's storage could read them. Pending reports are kept, scoped by `churchId`, so logging out never loses one; logout warns when some are unsent. Clearing at login is safe because login needs a connection and the list is downloaded again on the next navigation.
 - `/pendentes` marks the report being edited (`setEditing`) so automatic sending doesn't send the old version. If it was sent meanwhile, the edit is refused, and the change must be made in Histórico.
 - iPhone: an installed app has its own storage and cookies, separate from Safari. The user logs in inside the app once with internet. `navigator.storage.persist()` is requested so the outbox isn't evicted.
 - The SW is registered only in production builds. In dev, the provider unregisters it.
@@ -41,7 +41,7 @@ Run on 2026-11-12 with a production build (`next start`), a throwaway Postgres 1
 - With the SW active, offline: `/` and `/culto/novo` open, name suggestions come from the device, saving shows "Relatório salvo no aparelho", and the outbox has 1 item. `/pendentes` opens with "Sem internet" disabled.
 - Back online, it sends automatically and the server has exactly 1 new report. Chromium only (Playwright can't intercept requests behind a SW in WebKit): the first POST reached the server (201) but the response was dropped, the item stayed, and "Enviar todos" left exactly 1 report on the server.
 - Treasurer role removed before sending: the item shows "Não aceito pelo servidor" and the bar says "com problema". With the role restored, "Enviar todos" empties the outbox.
-- Logout leaves no `pages-*` cache.
+- Logout leaves no `pages-*` cache and an empty `people` store in DevTools > Application > IndexedDB > `relatorio-culto-offline` (not run in a browser on 2026-11-28; the build passes).
 - Cleanup: with 450 fake old files in `static-v1` and one real file removed, a refresh where that file's download fails deletes nothing and keeps the 3 pages. The next refresh removes only the fake files (469 → 20) and restores the missing one. A full offline report afterwards still works.
 - The 12 h gap itself was not tested (it is a timestamp check in `warmOfflineCache`).
 - Not tested on a real phone. Check install and offline use on Android Chrome and iPhone Safari after deploying (needs HTTPS).
