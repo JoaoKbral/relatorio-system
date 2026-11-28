@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { LogOut } from "lucide-react";
-import { clearOfflinePages } from "@/lib/offline/clear";
+import { clearOfflineData } from "@/lib/offline/clear";
 import { useOffline } from "@/components/offline/OfflineProvider";
 
 export default function LogoutButton() {
@@ -23,8 +23,8 @@ export default function LogoutButton() {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
-      // Saved pages show this church's data; the next user must not see them offline.
-      await clearOfflinePages();
+      // Saved pages and the people list are this church's data; the next user must not see them.
+      await clearOfflineData();
       window.location.href = "/login";
     }
   }
