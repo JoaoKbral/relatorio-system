@@ -2,7 +2,7 @@
 
 Multi-tenant Next.js 16 + Prisma 7 (PostgreSQL/Neon) app where churches record each worship service ("culto") and export the official REFC report. UI text is pt-BR. See `PROJECT_STRUCTURE.md` for the stack overview and `AGENTS.md` before writing Next.js code.
 
-- [Auth and tenancy](features/auth-and-tenancy.md) - Login, self-registration, JWT cookie sessions re-checked against the DB on every request, roles, password rules, `proxy.ts` guard, security headers, per-church `churchId` scoping
+- [Auth and tenancy](features/auth-and-tenancy.md) - Login, self-registration, JWT cookie sessions re-checked against the DB on every request, roles, password rules, login/register rate limits, `proxy.ts` guard, security headers, per-church `churchId` scoping
 - [Church administration](features/church-administration.md) - Super-admin church/user panel (`/admin`), church settings and user management for church admins (`/configuracoes`)
 - [Service reports](features/service-reports.md) - Shared 6-step report form (create/edit), required treasurer, deacon links, zod validation, view and history with remembered month filter
 - [DOCX export](features/docx-export.md) - Filling the REFC Word template: split-tag merge, multi-page tithers, floating signature images, file names with the service time, ZIP

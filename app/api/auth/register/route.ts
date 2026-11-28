@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { hashPassword, passwordError } from '@/lib/password'
 import { rejectNonJson } from '@/lib/auth'
+import { attemptKey, clientIp, registerBlocked } from '@/lib/auth-rate-limit'
 
 export async function POST(request: NextRequest) {
   const notJson = rejectNonJson(request)
@@ -25,6 +26,11 @@ export async function POST(request: NextRequest) {
   if (pwError) {
     return NextResponse.json({ error: pwError }, { status: 400 })
   }
+
+  // Counted only once the input is valid: from here on each attempt costs a
+  // bcrypt hash and may create a church or tell whether an email exists.
+  const blocked = await registerBlocked(attemptKey(adminEmail), clientIp(request))
+  if (blocked) return blocked
 
   // Hash before the lookup so an existing email is not answered noticeably
   // faster than a new one. The 409 message itself is kept on purpose: the app
