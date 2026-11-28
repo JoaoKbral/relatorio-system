@@ -91,7 +91,8 @@ export default function UsuariosPage() {
       toast.success("Permissão atualizada.");
       setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, role } : u)));
     } else {
-      toast.error("Erro ao atualizar permissão.");
+      const data = await res.json().catch(() => ({}));
+      toast.error(data.error ?? "Erro ao atualizar permissão.");
     }
   }
 
@@ -108,7 +109,8 @@ export default function UsuariosPage() {
         prev.map((u) => (u.id === user.id ? { ...u, active: !u.active } : u))
       );
     } else {
-      toast.error("Erro ao atualizar status.");
+      const data = await res.json().catch(() => ({}));
+      toast.error(data.error ?? "Erro ao atualizar status.");
     }
   }
 

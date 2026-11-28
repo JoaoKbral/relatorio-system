@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { verifyPassword, hashPassword } from '@/lib/password'
-import { encrypt } from '@/lib/session'
+import { encrypt, setSessionCookie } from '@/lib/session'
+import { rejectNonJson } from '@/lib/auth'
 
 // Dummy hash used when the user is not found, to prevent timing-based email enumeration.
 // We run bcrypt anyway so the response time is indistinguishable from a bad-password response.
@@ -12,6 +13,9 @@ async function getDummyHash() {
 }
 
 export async function POST(request: NextRequest) {
+  const notJson = rejectNonJson(request)
+  if (notJson) return notJson
+
   const { email, password } = await request.json()
 
   if (!email || !password) {
@@ -46,16 +50,10 @@ export async function POST(request: NextRequest) {
     churchId: user.churchId ?? null,
     churchName: user.church?.name ?? null,
     role: user.role,
+    sessionVersion: user.sessionVersion,
   })
 
   const response = NextResponse.json({ ok: true }, { status: 200 })
-  response.cookies.set('session', token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    path: '/',
-    maxAge: 60 * 60 * 24 * 7,
-  })
-
+  setSessionCookie(response, token)
   return response
 }

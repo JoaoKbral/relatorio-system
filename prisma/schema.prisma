@@ -58,6 +58,9 @@ model User {
   churchId     Int?
   church       Church?  @relation(fields: [churchId], references: [id], onDelete: Cascade)
   active       Boolean  @default(true)
+  // Copied into the session token; bumping it signs the user out everywhere
+  // (done on password change so a stolen token stops working).
+  sessionVersion Int    @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

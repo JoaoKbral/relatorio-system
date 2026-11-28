@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { hashPassword } from '@/lib/password'
+import { rejectNonJson } from '@/lib/auth'
 
 export async function POST(request: NextRequest) {
+  const notJson = rejectNonJson(request)
+  if (notJson) return notJson
+
   const body = await request.json()
   const { churchName, city, cnpj, pastorName, pastorProntuario, adminName, adminEmail, adminPassword } = body
 

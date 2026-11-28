@@ -1,8 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { decrypt, SessionPayload } from '@/lib/session'
+import { loadSession, SessionPayload } from '@/lib/session'
 
 export async function getSession(req: NextRequest): Promise<SessionPayload | null> {
-  return decrypt(req.cookies.get('session')?.value)
+  return loadSession(req.cookies.get('session')?.value)
+}
+
+// For the public auth routes, which need no cookie and so get no SameSite
+// protection. A cross-site HTML form can only send form or text/plain bodies,
+// and a cross-site fetch with application/json needs a CORS preflight this app
+// never allows, so requiring JSON keeps other sites from logging a browser in.
+export function rejectNonJson(req: NextRequest): NextResponse | null {
+  const type = req.headers.get('content-type') ?? ''
+  if (type.split(';')[0].trim().toLowerCase() === 'application/json') return null
+  return NextResponse.json({ error: 'Tipo de conteúdo não suportado' }, { status: 415 })
 }
 
 // Returns session or a NextResponse (401/403) for the caller to return immediately

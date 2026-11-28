@@ -4,8 +4,8 @@
 Users log in with email and password and stay signed in for 7 days. Each church is a tenant: a user only ever sees their own church's people, reports, and tithes. A church can sign itself up at `/registrar`, which creates the church and its first ADMIN user.
 
 ## Key files
-- `lib/session.ts` - `SessionPayload` type, JWT `encrypt`/`decrypt` (jose, HS256, 7d), and the request-memoized `getSession()` for server components
-- `lib/auth.ts` - API-route guards returning an `AuthResult` union: `requireSession`, `requireAdmin`, `requireSuperAdmin`, `requireChurchSession`, `requireChurchAdmin`
+- `lib/session.ts` - `SessionPayload` type, JWT `encrypt`/`decrypt` (jose, HS256, 7d), `setSessionCookie`, `loadSession` (token + DB re-check), and the request-memoized `getSession()` for server components
+- `lib/auth.ts` - API-route guards returning an `AuthResult` union: `requireSession`, `requireAdmin`, `requireSuperAdmin`, `requireChurchSession`, `requireChurchAdmin`; plus `rejectNonJson` for the public auth routes
 - `lib/password.ts` - bcryptjs hash/verify
 - `proxy.ts` - Next 16 "proxy" (formerly middleware): redirects and coarse role gating
 - `app/api/auth/login|logout|register|me|change-password/route.ts` - auth endpoints
@@ -14,14 +14,20 @@ Users log in with email and password and stay signed in for 7 days. Each church 
 
 ## How it works
 - Login looks up the user by lowercased email, refuses inactive users and users whose church is not `ACTIVE` (SUPER_ADMIN has no church), then sets an httpOnly, `sameSite: strict` cookie named `session`.
-- The JWT carries `{ userId, email, churchId, churchName, role }`. `churchName` is shown in the header by `app/layout.tsx`; `PUT /api/igreja/config` re-issues the cookie when the church is renamed.
-- `proxy.ts` runs on every non-static path (its matcher also skips the PWA files `manifest.webmanifest`, `sw.js`, `offline.html`, `icons/`): public auth APIs pass, logged-in users are bounced off `/login` and `/registrar`, anonymous users get 401 (API) or a redirect to `/login`, SUPER_ADMIN is sent from `/` to `/admin`, and `/admin` + `/api/admin/*` are SUPER_ADMIN-only.
+- The JWT carries `{ userId, email, churchId, churchName, role, sessionVersion }`, but only `userId` and `sessionVersion` are trusted after login. `loadSession` reloads the user and church on every check and returns `null` unless the user is active, `sessionVersion` matches the `users` row, and the church is `ACTIVE` (SUPER_ADMIN has none). Role, `churchId` and `churchName` in the returned session come from the DB, so a rename shows in the header (`app/layout.tsx`) without a new cookie.
+- Both `lib/auth.ts` guards (API routes) and `getSession()` (server pages) go through `loadSession`, so deactivating or demoting a user, or suspending a church, applies on the user's next request.
+- Changing the password increments `users.sessionVersion`, which signs out every other device; `change-password` sets a fresh cookie for the current one. Logout only clears this browser's cookie.
+- `proxy.ts` runs on every non-static path (its matcher also skips the PWA files `manifest.webmanifest`, `sw.js`, `offline.html`, `icons/`): public auth APIs pass, logged-in users are bounced off `/login` and `/registrar`, anonymous users get 401 (API) or a redirect to `/login`, SUPER_ADMIN is sent from `/` to `/admin`, and `/admin` + `/api/admin/*` are SUPER_ADMIN-only. For pages it uses `loadSession` and deletes a cookie that no longer grants access; for `/api/*` it only checks the signature, because each route re-checks through `lib/auth.ts`.
+- `POST /api/auth/login` and `/api/auth/register` return 415 unless `Content-Type` is `application/json` (`rejectNonJson`).
 - Every API route still calls a `require*` guard itself and filters every query by the session's `churchId`. There is no automatic Prisma-level tenant filter (deliberate: explicit is easier to debug).
 - `requireChurch*` reject sessions with `churchId === null`, i.e. SUPER_ADMIN cannot call church-scoped APIs.
 
 ## Decisions and gotchas
 - Custom JWT instead of NextAuth - only a credentials flow is needed; keeps deps small.
-- The session is not re-checked against the DB. Deactivating a user, changing their role, or suspending their church takes effect only at next login (up to 7 days).
+- The session is re-checked against the DB on every request (one `users` + `churches` lookup). A stateless JWT alone let a deactivated or demoted ADMIN keep admin rights for 7 days and even restore its own row. Do not authorize from `decrypt()` claims; use `loadSession` or the `lib/auth.ts` guards.
+- The proxy must use the DB check for pages: if only the page rejected a revoked user, the proxy would still treat its signed token as logged in and bounce `/login` back to `/`, looping forever.
+- Login and register require a JSON `Content-Type` because they need no cookie, so `SameSite=strict` does not protect them. An HTML form can only post form or `text/plain` bodies, and `request.json()` parses those regardless of type, so without the check another site could log a visitor into the attacker's church (login CSRF).
+- Tokens issued before `sessionVersion` existed are read as version 0, which matches the column default, so existing sessions survive the deploy.
 - Login on an unknown email runs bcrypt against a dummy hash so timing does not reveal which emails exist. Keep this if you touch the login route.
 - Login checks the password before the church status, so "Igreja inativa ou suspensa" (403) is only shown to someone who knows the password. Checking status first told anyone that the email had an account.
 - Register still answers "E-mail já cadastrado" (409) for an existing email. This is deliberate: the app sends no email, so a generic reply would leave real users without a hint. It hashes the password before the lookup so timing does not tell existing and new emails apart, and rejects non-string fields with 400 before the lookup (a crash after it made a probe that created nothing).
@@ -35,3 +41,5 @@ Not run while writing this doc. With `.env` set and `npm run dev`:
 1. Visit `/relatorios` logged out: redirected to `/login`. `curl localhost:3000/api/relatorios`: 401 JSON.
 2. Log in as a church user: `/admin` redirects to `/`. Log in as SUPER_ADMIN: `/` redirects to `/admin`.
 3. Register a church at `/registrar`, log in with it: it sees no reports or people from other churches.
+4. Log in as a MEMBER in one browser; as ADMIN in another, deactivate that MEMBER. The MEMBER's next click lands on `/login`, and its API calls return 401.
+5. `curl -X POST localhost:3000/api/auth/login -H 'Content-Type: text/plain' -d '{}'`: 415.
