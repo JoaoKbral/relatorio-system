@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { hashPassword } from '@/lib/password'
+import { hashPassword, passwordError } from '@/lib/password'
 import { rejectNonJson } from '@/lib/auth'
 
 export async function POST(request: NextRequest) {
@@ -21,12 +21,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Campos obrigatórios faltando' }, { status: 400 })
   }
 
-  if (adminPassword.length < 8) {
-    return NextResponse.json({ error: 'Senha deve ter no mínimo 8 caracteres' }, { status: 400 })
-  }
-
-  if (adminPassword.length > 72) {
-    return NextResponse.json({ error: 'Senha deve ter no máximo 72 caracteres' }, { status: 400 })
+  const pwError = passwordError(adminPassword)
+  if (pwError) {
+    return NextResponse.json({ error: pwError }, { status: 400 })
   }
 
   // Hash before the lookup so an existing email is not answered noticeably

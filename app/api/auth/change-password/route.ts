@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireSession } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { verifyPassword, hashPassword } from '@/lib/password'
+import { verifyPassword, hashPassword, passwordError } from '@/lib/password'
 import { encrypt, setSessionCookie } from '@/lib/session'
 
 export async function POST(req: NextRequest) {
@@ -14,12 +14,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Campos obrigatórios' }, { status: 400 })
   }
 
-  if (newPassword.length < 8) {
-    return NextResponse.json({ error: 'Nova senha deve ter no mínimo 8 caracteres' }, { status: 400 })
-  }
-
-  if (newPassword.length > 72) {
-    return NextResponse.json({ error: 'Nova senha deve ter no máximo 72 caracteres' }, { status: 400 })
+  const pwError = passwordError(newPassword)
+  if (pwError) {
+    return NextResponse.json({ error: pwError }, { status: 400 })
   }
 
   const user = await prisma.user.findUnique({ where: { id: result.data.userId } })

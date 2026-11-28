@@ -6,7 +6,7 @@ Users log in with email and password and stay signed in for 7 days. Each church 
 ## Key files
 - `lib/session.ts` - `SessionPayload` type, JWT `encrypt`/`decrypt` (jose, HS256, 7d), `setSessionCookie`, `loadSession` (token + DB re-check), and the request-memoized `getSession()` for server components
 - `lib/auth.ts` - API-route guards returning an `AuthResult` union: `requireSession`, `requireAdmin`, `requireSuperAdmin`, `requireChurchSession`, `requireChurchAdmin`; plus `rejectNonJson` for the public auth routes
-- `lib/password.ts` - bcryptjs hash/verify
+- `lib/password.ts` - bcryptjs hash/verify, and `passwordError` (the one rule for new passwords)
 - `proxy.ts` - Next 16 "proxy" (formerly middleware): redirects and coarse role gating
 - `app/api/auth/login|logout|register|me|change-password/route.ts` - auth endpoints
 - `app/login/page.tsx`, `app/registrar/page.tsx` - public pages
@@ -31,9 +31,10 @@ Users log in with email and password and stay signed in for 7 days. Each church 
 - Login on an unknown email runs bcrypt against a dummy hash so timing does not reveal which emails exist. Keep this if you touch the login route.
 - Login checks the password before the church status, so "Igreja inativa ou suspensa" (403) is only shown to someone who knows the password. Checking status first told anyone that the email had an account.
 - Register still answers "E-mail já cadastrado" (409) for an existing email. This is deliberate: the app sends no email, so a generic reply would leave real users without a hint. It hashes the password before the lookup so timing does not tell existing and new emails apart, and rejects non-string fields with 400 before the lookup (a crash after it made a probe that created nothing).
-- Passwords are limited to 8-72 chars because bcrypt silently truncates after 72 bytes. The check is duplicated in register, change-password, `/api/usuarios`, and `/api/admin/igrejas*`.
+- New passwords go through `passwordError` in register, change-password, `/api/usuarios`, and `/api/admin/igrejas*`: a string of at least 8 characters and at most 72 UTF-8 bytes. The limit is in bytes because bcrypt ignores everything after byte 72, so counting characters let an accented password be silently shortened. It also rejects non-strings, which used to skip the length check.
 - `/registrar` creates churches as `ACTIVE` immediately; `PENDING` exists in the enum for a future approval step.
-- Requires `SESSION_SECRET`; `getEncodedKey()` throws without it.
+- Requires `SESSION_SECRET` of at least 32 bytes that is not the `.env.example` placeholder; `getEncodedKey()` throws otherwise, so a weak secret fails loudly on the first login instead of letting anyone forge cookies.
+- `next.config.ts` sends `X-Frame-Options: DENY`, CSP `frame-ancestors 'none'`, `nosniff` and `Referrer-Policy` on every path, and `/api/*` gets `default-src 'none'; frame-ancestors 'none'; sandbox` (it overrides the global CSP, as the later matching rule wins). Pages have no full CSP yet: that needs nonces for Next's inline scripts.
 - Reports are church data: `app/culto/[id]/page.tsx` returns 404 for a session without a church (SUPER_ADMIN) instead of dropping the `churchId` filter.
 
 ## How to verify it
@@ -43,3 +44,6 @@ Not run while writing this doc. With `.env` set and `npm run dev`:
 3. Register a church at `/registrar`, log in with it: it sees no reports or people from other churches.
 4. Log in as a MEMBER in one browser; as ADMIN in another, deactivate that MEMBER. The MEMBER's next click lands on `/login`, and its API calls return 401.
 5. `curl -X POST localhost:3000/api/auth/login -H 'Content-Type: text/plain' -d '{}'`: 415.
+6. `curl -sD - -o /dev/null localhost:3000/login`: shows `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`; an `/api/*` response shows the strict CSP.
+
+Steps 5 and 6 were run against `next start` on 2026-11-28 and passed. Steps 1-4 need the `sessionVersion` migration on the database.

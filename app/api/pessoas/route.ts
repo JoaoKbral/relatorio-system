@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
 
   const existing = await prisma.$queryRaw<PersonRow[]>(
     Prisma.sql`SELECT id, name, roles, active, "churchId", "createdAt", "updatedAt", false AS "hasSignature"
-               FROM "Person" WHERE "churchId" = ${churchId} AND active = true AND unaccent(name) ILIKE unaccent(${name.trim()}) LIMIT 1`
+               FROM "Person" WHERE "churchId" = ${churchId} AND active = true AND lower(unaccent(name)) = lower(unaccent(${name.trim()})) LIMIT 1`
   );
   if (existing.length > 0) return Response.json(existing[0]);
 

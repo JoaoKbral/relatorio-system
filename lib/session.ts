@@ -18,7 +18,13 @@ const SESSION_MAX_AGE = 60 * 60 * 24 * 7
 function getEncodedKey(): Uint8Array {
   const secretKey = process.env.SESSION_SECRET
   if (!secretKey) throw new Error('SESSION_SECRET env var is required')
-  return new TextEncoder().encode(secretKey)
+  // A short or published secret lets anyone forge a session cookie.
+  if (secretKey === 'change-this-to-a-random-32-char-secret') {
+    throw new Error('SESSION_SECRET still has the .env.example placeholder; set a random value')
+  }
+  const key = new TextEncoder().encode(secretKey)
+  if (key.length < 32) throw new Error('SESSION_SECRET must be at least 32 bytes')
+  return key
 }
 
 export async function encrypt(payload: SessionPayload): Promise<string> {
