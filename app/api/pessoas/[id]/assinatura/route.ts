@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireChurchAdmin, requireChurchSession } from "@/lib/auth";
 import { readPngSize } from "@/lib/png";
 import { NextRequest } from "next/server";
+import { parseId } from "@/lib/validation";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -15,8 +16,8 @@ const notFound = () => Response.json({ error: "Não encontrado" }, { status: 404
 
 /** The person id if it belongs to the church, else null. */
 async function churchPersonId(params: Params["params"], churchId: number): Promise<number | null> {
-  const id = Number((await params).id);
-  if (!Number.isInteger(id) || id <= 0) return null;
+  const id = parseId((await params).id);
+  if (!id) return null;
   const person = await prisma.person.findFirst({ where: { id, churchId }, select: { id: true } });
   return person?.id ?? null;
 }

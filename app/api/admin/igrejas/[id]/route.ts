@@ -1,6 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import { requireSuperAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { LIMITS, notFound, optionalText, parseId, readBody, requiredText } from '@/lib/validation'
+
+// Every field is optional: a missing one is left as it is.
+const updateSchema = z.object({
+  plan: z.enum(['FREE', 'PAID'], { error: 'Plano inválido' }).optional(),
+  status: z.enum(['PENDING', 'ACTIVE', 'SUSPENDED'], { error: 'Status inválido' }).optional(),
+  name: requiredText('Nome', LIMITS.name).optional(),
+  city: requiredText('Cidade', LIMITS.city).optional(),
+  cnpj: optionalText('CNPJ', LIMITS.cnpj).optional(),
+  pastorName: optionalText('Nome do pastor', LIMITS.name).optional(),
+  pastorProntuario: optionalText('Prontuário do pastor', LIMITS.prontuario).optional(),
+})
 
 export async function PUT(
   req: NextRequest,
@@ -9,38 +22,17 @@ export async function PUT(
   const result = await requireSuperAdmin(req)
   if (!result.ok) return result.response
 
-  const { id } = await params
-  const body = await req.json()
-  const { plan, status, name, city, cnpj, pastorName, pastorProntuario } = body
+  const id = parseId((await params).id)
+  if (!id) return notFound('Igreja não encontrada')
 
-  const VALID_PLAN = ['FREE', 'PAID']
-  const VALID_STATUS = ['PENDING', 'ACTIVE', 'SUSPENDED']
-  if (plan !== undefined && !VALID_PLAN.includes(plan)) {
-    return NextResponse.json({ error: 'Plano inválido' }, { status: 400 })
-  }
-  if (status !== undefined && !VALID_STATUS.includes(status)) {
-    return NextResponse.json({ error: 'Status inválido' }, { status: 400 })
-  }
-  if (name !== undefined && !String(name).trim()) {
-    return NextResponse.json({ error: 'Nome é obrigatório' }, { status: 400 })
-  }
+  const body = await readBody(req, updateSchema)
+  if (!body.ok) return body.response
 
-  const target = await prisma.church.findUnique({ where: { id: Number(id) } })
-  if (!target) return NextResponse.json({ error: 'Igreja não encontrada' }, { status: 404 })
+  const target = await prisma.church.findUnique({ where: { id } })
+  if (!target) return notFound('Igreja não encontrada')
 
-  const church = await prisma.church.update({
-    where: { id: Number(id) },
-    data: {
-      ...(plan !== undefined ? { plan } : {}),
-      ...(status !== undefined ? { status } : {}),
-      ...(name !== undefined ? { name: String(name).trim() } : {}),
-      ...(city !== undefined ? { city: String(city).trim() } : {}),
-      ...(cnpj !== undefined ? { cnpj: cnpj?.trim() || null } : {}),
-      ...(pastorName !== undefined ? { pastorName: pastorName?.trim() || null } : {}),
-      ...(pastorProntuario !== undefined ? { pastorProntuario: pastorProntuario?.trim() || null } : {}),
-    },
-  })
-
+  // Prisma skips undefined fields, so absent ones stay unchanged.
+  const church = await prisma.church.update({ where: { id }, data: body.data })
   return NextResponse.json(church)
 }
 
@@ -51,11 +43,12 @@ export async function DELETE(
   const result = await requireSuperAdmin(req)
   if (!result.ok) return result.response
 
-  const { id } = await params
+  const id = parseId((await params).id)
+  if (!id) return notFound('Igreja não encontrada')
 
-  const target = await prisma.church.findUnique({ where: { id: Number(id) } })
-  if (!target) return NextResponse.json({ error: 'Igreja não encontrada' }, { status: 404 })
+  const target = await prisma.church.findUnique({ where: { id } })
+  if (!target) return notFound('Igreja não encontrada')
 
-  await prisma.church.delete({ where: { id: Number(id) } })
+  await prisma.church.delete({ where: { id } })
   return new Response(null, { status: 204 })
 }

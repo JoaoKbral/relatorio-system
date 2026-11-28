@@ -16,7 +16,7 @@ The platform owner (SUPER_ADMIN) manages all churches and their users at `/admin
 ## How it works
 - Church details feed the DOCX header: `city` becomes `igrejaComCidadeEBairro`, plus `cnpj`, `pastorName`, `pastorProntuario` (see [DOCX export](docx-export.md)). Empty optional fields print blank.
 - Setting a church's status to anything other than `ACTIVE` blocks its users on their next request, including users already logged in (see [Auth and tenancy](auth-and-tenancy.md)).
-- Roles assignable through the APIs are only `ADMIN` or `MEMBER`; any other value becomes `MEMBER`. SUPER_ADMIN is created only by `prisma/seed.ts`.
+- Roles assignable through the APIs are only `ADMIN` or `MEMBER` (`userRoleField` in `lib/validation.ts`); any other value gets 400, and a missing role means `MEMBER`. `active` must be a real boolean: `Boolean("false")` is true, so a string used to re-enable a user. SUPER_ADMIN is created only by `prisma/seed.ts`.
 
 ## Decisions and gotchas
 - Deleting differs by path: super-admin `DELETE /api/admin/igrejas/[id]/usuarios/[userId]` hard-deletes; church-admin `DELETE /api/usuarios/[id]` only sets `active: false` and refuses to delete yourself.

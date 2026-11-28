@@ -1,7 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireSuperAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { hashPassword, passwordError } from '@/lib/password'
+import { z } from 'zod'
+import { hashPassword } from '@/lib/password'
+import { churchFields, emailField, LIMITS, passwordField, readBody, requiredText } from '@/lib/validation'
+
+const churchSchema = z.object({
+  ...churchFields,
+  adminName: z.unknown(),
+  adminEmail: z.unknown(),
+  adminPassword: z.unknown(),
+})
+
+const adminSchema = z.object({
+  adminName: requiredText('Nome do administrador', LIMITS.name),
+  adminEmail: emailField,
+  adminPassword: passwordField,
+})
 
 export async function GET(req: NextRequest) {
   const result = await requireSuperAdmin(req)
@@ -19,21 +34,20 @@ export async function POST(req: NextRequest) {
   const result = await requireSuperAdmin(req)
   if (!result.ok) return result.response
 
-  const body = await req.json()
-  const { churchName, city, cnpj, pastorName, pastorProntuario, adminName, adminEmail, adminPassword } = body
+  const body = await readBody(req, churchSchema)
+  if (!body.ok) return body.response
+  const { churchName, city, cnpj, pastorName, pastorProntuario, adminName, adminEmail, adminPassword } = body.data
 
-  if (!churchName?.trim() || !city?.trim()) {
-    return NextResponse.json({ error: 'Nome e cidade são obrigatórios' }, { status: 400 })
-  }
-
-  const hasAdmin = adminName?.trim() && adminEmail?.trim() && adminPassword
-
-  if (hasAdmin) {
-    const pwError = passwordError(adminPassword)
-    if (pwError) {
-      return NextResponse.json({ error: pwError }, { status: 400 })
+  // The first admin is optional: the form sends it only when all three fields
+  // are filled in, and then each one must be valid.
+  let admin: z.output<typeof adminSchema> | null = null
+  if (adminName || adminEmail || adminPassword) {
+    const parsed = adminSchema.safeParse({ adminName, adminEmail, adminPassword })
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Dados inválidos' }, { status: 400 })
     }
-    const existing = await prisma.user.findUnique({ where: { email: adminEmail.toLowerCase().trim() } })
+    admin = parsed.data
+    const existing = await prisma.user.findUnique({ where: { email: admin.adminEmail } })
     if (existing) {
       return NextResponse.json({ error: 'E-mail já cadastrado' }, { status: 409 })
     }
@@ -41,18 +55,18 @@ export async function POST(req: NextRequest) {
 
   const church = await prisma.church.create({
     data: {
-      name: churchName.trim(),
-      city: city.trim(),
-      cnpj: cnpj?.trim() || null,
-      pastorName: pastorName?.trim() || null,
-      pastorProntuario: pastorProntuario?.trim() || null,
+      name: churchName,
+      city,
+      cnpj,
+      pastorName,
+      pastorProntuario,
       status: 'ACTIVE',
-      ...(hasAdmin ? {
+      ...(admin ? {
         users: {
           create: {
-            email: adminEmail.toLowerCase().trim(),
-            passwordHash: await hashPassword(adminPassword),
-            name: adminName.trim(),
+            email: admin.adminEmail,
+            passwordHash: await hashPassword(admin.adminPassword),
+            name: admin.adminName,
             role: 'ADMIN',
           },
         },

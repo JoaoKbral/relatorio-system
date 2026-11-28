@@ -8,9 +8,11 @@ export async function POST(req: NextRequest) {
   const result = await requireSession(req)
   if (!result.ok) return result.response
 
-  const { currentPassword, newPassword } = await req.json()
+  const body = await req.json().catch(() => null)
+  const currentPassword: unknown = body?.currentPassword
+  const newPassword: unknown = body?.newPassword
 
-  if (!currentPassword || !newPassword) {
+  if (typeof currentPassword !== 'string' || !currentPassword || !newPassword) {
     return NextResponse.json({ error: 'Campos obrigatórios' }, { status: 400 })
   }
 
@@ -24,14 +26,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Usuário não encontrado' }, { status: 404 })
   }
 
-  const valid = await verifyPassword(String(currentPassword), user.passwordHash)
+  const valid = await verifyPassword(currentPassword, user.passwordHash)
   if (!valid) {
     return NextResponse.json({ error: 'Senha atual incorreta' }, { status: 400 })
   }
 
   // Bumping sessionVersion signs out every other device, so a stolen or
   // forgotten session stops working; this device gets a fresh token.
-  const passwordHash = await hashPassword(String(newPassword))
+  const passwordHash = await hashPassword(newPassword as string)
   const updated = await prisma.user.update({
     where: { id: user.id },
     data: { passwordHash, sessionVersion: { increment: 1 } },

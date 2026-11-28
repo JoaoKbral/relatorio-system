@@ -1,7 +1,27 @@
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireChurchSession, requireChurchAdmin } from "@/lib/auth";
 import { NextRequest } from "next/server";
 import { isPersonRole } from "@/lib/roles";
+import { LIMITS, notFound, parseId, readBody, requiredText } from "@/lib/validation";
+
+const updateSchema = z.object({
+  name: requiredText("Nome", LIMITS.name).optional(),
+  roles: z
+    .array(z.string().refine(isPersonRole, "Categoria inválida"), { error: "Categoria inválida" })
+    .max(20, "Categoria inválida")
+    .transform((roles) => [...new Set(roles)])
+    .optional(),
+  active: z.boolean({ error: "Valor de ativo inválido" }).optional(),
+});
+
+/** The person if the id is valid and the person belongs to the church, else null. */
+async function churchPerson(params: Promise<{ id: string }>, churchId: number) {
+  const id = parseId((await params).id);
+  if (!id) return null;
+  const person = await prisma.person.findUnique({ where: { id } });
+  return person && person.churchId === churchId ? person : null;
+}
 
 export async function GET(
   req: NextRequest,
@@ -11,12 +31,13 @@ export async function GET(
   if (!result.ok) return result.response
   const { churchId } = result.data
 
-  const { id } = await params;
+  const id = parseId((await params).id);
+  if (!id) return notFound();
   const person = await prisma.person.findFirst({
-    where: { id: Number(id) || 0, churchId },
+    where: { id, churchId },
     include: { signature: { select: { updatedAt: true } } },
   });
-  if (!person) return Response.json({ error: "Não encontrado" }, { status: 404 });
+  if (!person) return notFound();
   const { signature, ...rest } = person;
   return Response.json({ ...rest, signatureUpdatedAt: signature?.updatedAt ?? null });
 }
@@ -27,36 +48,17 @@ export async function PUT(
 ) {
   const result = await requireChurchAdmin(req)
   if (!result.ok) return result.response
-  const { churchId } = result.data
 
-  const { id } = await params;
+  const existing = await churchPerson(params, result.data.churchId);
+  if (!existing) return notFound();
 
-  const existing = await prisma.person.findUnique({ where: { id: Number(id) } });
-  if (!existing || existing.churchId !== churchId) {
-    return Response.json({ error: "Não encontrado" }, { status: 404 });
-  }
+  const body = await readBody(req, updateSchema);
+  if (!body.ok) return body.response;
 
-  const body = (await req.json().catch(() => ({}))) ?? {};
-  const { name, roles, active } = body as {
-    name?: string;
-    roles?: string[];
-    active?: boolean;
-  };
-
-  if (name !== undefined && (typeof name !== "string" || !name.trim())) {
-    return Response.json({ error: "Nome é obrigatório" }, { status: 400 });
-  }
-  if (roles !== undefined && (!Array.isArray(roles) || !roles.every((r) => typeof r === "string" && isPersonRole(r)))) {
-    return Response.json({ error: "Categoria inválida" }, { status: 400 });
-  }
-
+  // Prisma skips undefined fields, so absent ones stay unchanged.
   const person = await prisma.person.update({
-    where: { id: Number(id) },
-    data: {
-      ...(name !== undefined ? { name: name.trim() } : {}),
-      ...(roles !== undefined ? { roles } : {}),
-      ...(active !== undefined ? { active } : {}),
-    },
+    where: { id: existing.id },
+    data: body.data,
   });
 
   return Response.json(person);
@@ -68,17 +70,12 @@ export async function DELETE(
 ) {
   const result = await requireChurchAdmin(req)
   if (!result.ok) return result.response
-  const { churchId } = result.data
 
-  const { id } = await params;
-
-  const existing = await prisma.person.findUnique({ where: { id: Number(id) } });
-  if (!existing || existing.churchId !== churchId) {
-    return Response.json({ error: "Não encontrado" }, { status: 404 });
-  }
+  const existing = await churchPerson(params, result.data.churchId);
+  if (!existing) return notFound();
 
   await prisma.person.update({
-    where: { id: Number(id) },
+    where: { id: existing.id },
     data: { active: false },
   });
   return new Response(null, { status: 204 });

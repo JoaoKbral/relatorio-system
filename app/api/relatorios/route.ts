@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { requireChurchSession } from "@/lib/auth";
 import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
+import { YEAR_RANGE } from "@/lib/validation";
 import {
   checkReportPeople,
   deaconRows,
@@ -21,7 +22,8 @@ export async function GET(req: NextRequest) {
   const month = Number(searchParams.get("month")); // 1-12, absent = whole year
 
   const where: { churchId: number; dataCulto?: { gte: Date; lt: Date } } = { churchId };
-  if (Number.isInteger(year) && year > 0) {
+  // Outside YEAR_RANGE the dates are invalid and the query would fail; ignore the filter.
+  if (Number.isInteger(year) && year >= YEAR_RANGE[0] && year <= YEAR_RANGE[1]) {
     // dataCulto is stored as UTC midnight, so the range must be in UTC too.
     const hasMonth = Number.isInteger(month) && month >= 1 && month <= 12;
     where.dataCulto = hasMonth

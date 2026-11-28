@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireChurchSession, requireChurchAdmin } from "@/lib/auth";
 import { NextRequest } from "next/server";
+import { parseId } from "@/lib/validation";
 import {
   checkReportPeople,
   deaconRows,
@@ -16,8 +17,7 @@ type Params = { params: Promise<{ id: string }> };
 const notFound = () => Response.json({ error: "Não encontrado" }, { status: 404 });
 
 async function reportId(params: Params["params"]): Promise<number | null> {
-  const id = Number((await params).id);
-  return Number.isInteger(id) && id > 0 ? id : null;
+  return parseId((await params).id);
 }
 
 export async function GET(req: NextRequest, { params }: Params) {

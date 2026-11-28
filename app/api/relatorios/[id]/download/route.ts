@@ -3,14 +3,15 @@ import { churchDocxData, generateReportDocx, reportForDocx } from "@/lib/report-
 import { reportFileName } from "@/lib/report-filename";
 import { requireChurchSession } from "@/lib/auth";
 import { NextRequest } from "next/server";
+import { parseId } from "@/lib/validation";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const result = await requireChurchSession(req);
   if (!result.ok) return result.response;
   const { churchId } = result.data;
 
-  const id = Number((await params).id);
-  if (!Number.isInteger(id) || id <= 0) {
+  const id = parseId((await params).id);
+  if (!id) {
     return Response.json({ error: "Não encontrado" }, { status: 404 });
   }
 

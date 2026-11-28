@@ -5,12 +5,13 @@ import { requireChurchSession } from "@/lib/auth";
 import { NextRequest } from "next/server";
 import PizZip from "pizzip";
 import { z } from "zod";
+import { MAX_DB_INT } from "@/lib/db-limits";
 
 const MAX_REPORTS = 100;
 
 const bodySchema = z.object({
   ids: z
-    .array(z.int().positive())
+    .array(z.int("Relatório inválido").positive("Relatório inválido").max(MAX_DB_INT, "Relatório inválido"))
     .min(1, "Nenhum relatório selecionado")
     .max(MAX_REPORTS, `Máximo de ${MAX_REPORTS} relatórios por download`),
 });
