@@ -68,6 +68,21 @@ model User {
   @@map("users")
 }
 
+// One row per failed login, used to rate-limit logins (lib/login-rate-limit.ts).
+// Kept in the DB because serverless instances share no memory. Rows older than
+// a day are deleted as new failures come in.
+model LoginAttempt {
+  id        Int      @id @default(autoincrement())
+  email     String
+  ip        String
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+  @@index([ip, createdAt])
+  @@index([createdAt])
+  @@map("login_attempts")
+}
+
 model Person {
   id        Int      @id @default(autoincrement())
   name      String
