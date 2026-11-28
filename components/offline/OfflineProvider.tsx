@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { listPending, onOutboxChange } from "@/lib/offline/db";
 import { getPeople } from "@/lib/offline/people";
+import { clearOfflineDataIfStale } from "@/lib/offline/clear";
 import { syncOutbox, type SyncResult } from "@/lib/offline/sync";
 
 interface OfflineState {
@@ -144,6 +145,12 @@ export default function OfflineProvider({
   );
 
   useEffect(setupServiceWorker, []);
+
+  // A week without reaching the server (no internet, or a session that expired
+  // without "Sair"): drop the saved pages and people list. Pending reports stay.
+  useEffect(() => {
+    clearOfflineDataIfStale().catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (churchId) refreshPeople(churchId);
