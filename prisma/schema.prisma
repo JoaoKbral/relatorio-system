@@ -68,19 +68,21 @@ model User {
   @@map("users")
 }
 
-// One row per failed login, used to rate-limit logins (lib/login-rate-limit.ts).
+// Rate-limit records for the public auth routes (lib/auth-rate-limit.ts):
+// kind "login" is one failed login, kind "register" one registration attempt.
 // Kept in the DB because serverless instances share no memory. Rows older than
-// a day are deleted as new failures come in.
-model LoginAttempt {
+// a day are deleted as new ones come in.
+model AuthAttempt {
   id        Int      @id @default(autoincrement())
+  kind      String
   email     String
   ip        String
   createdAt DateTime @default(now())
 
-  @@index([email, createdAt])
-  @@index([ip, createdAt])
+  @@index([kind, email, createdAt])
+  @@index([kind, ip, createdAt])
   @@index([createdAt])
-  @@map("login_attempts")
+  @@map("auth_attempts")
 }
 
 model Person {

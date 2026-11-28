@@ -3,15 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { verifyPassword, hashPassword } from '@/lib/password'
 import { encrypt, setSessionCookie } from '@/lib/session'
 import { rejectNonJson } from '@/lib/auth'
-import {
-  attemptKey,
-  clearLoginFailures,
-  clientIp,
-  isLoginBlocked,
-  LOGIN_BLOCKED_MESSAGE,
-  LOGIN_RETRY_AFTER_SECONDS,
-  recordLoginFailure,
-} from '@/lib/login-rate-limit'
+import { attemptKey, clearLoginFailures, clientIp, loginBlocked, recordLoginFailure } from '@/lib/auth-rate-limit'
 
 // Dummy hash used when the user is not found, to prevent timing-based email enumeration.
 // We run bcrypt anyway so the response time is indistinguishable from a bad-password response.
@@ -35,12 +27,8 @@ export async function POST(request: NextRequest) {
   // says nothing about whether the email has an account.
   const key = attemptKey(email)
   const ip = clientIp(request)
-  if (await isLoginBlocked(key, ip)) {
-    return NextResponse.json(
-      { error: LOGIN_BLOCKED_MESSAGE },
-      { status: 429, headers: { 'Retry-After': String(LOGIN_RETRY_AFTER_SECONDS) } }
-    )
-  }
+  const blocked = await loginBlocked(key, ip)
+  if (blocked) return blocked
 
   const user = await prisma.user.findUnique({
     where: { email: key },
