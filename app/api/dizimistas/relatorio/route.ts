@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireChurchSession } from "@/lib/auth";
 import { NextRequest } from "next/server";
+import { parseIntParam, YEAR_RANGE } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +19,12 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "month e year são obrigatórios" }, { status: 400 });
   }
 
-  const y = Number(year);
-  const m = Number(month) - 1;
+  const y = parseIntParam(year, ...YEAR_RANGE);
+  const month1 = parseIntParam(month, 1, 12);
+  if (y === null || month1 === null) {
+    return Response.json({ error: "Mês ou ano inválido" }, { status: 400 });
+  }
+  const m = month1 - 1;
   const start = new Date(y, m, 1);
   const end = new Date(y, m + 1, 1);
 

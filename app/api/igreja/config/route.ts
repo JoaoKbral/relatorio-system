@@ -1,6 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import { requireChurchAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { LIMITS, optionalText, readBody } from '@/lib/validation'
+
+// Name and city are required on the church, so a blank one keeps the current
+// value; the other fields are cleared when blank or absent.
+const configSchema = z.object({
+  name: optionalText('Nome', LIMITS.name),
+  city: optionalText('Cidade', LIMITS.city),
+  cnpj: optionalText('CNPJ', LIMITS.cnpj),
+  pastorName: optionalText('Nome do pastor', LIMITS.name),
+  pastorProntuario: optionalText('Prontuário do pastor', LIMITS.prontuario),
+})
 
 export async function GET(req: NextRequest) {
   const result = await requireChurchAdmin(req)
@@ -14,16 +26,18 @@ export async function PUT(req: NextRequest) {
   const result = await requireChurchAdmin(req)
   if (!result.ok) return result.response
 
-  const { name, city, cnpj, pastorName, pastorProntuario } = await req.json()
+  const body = await readBody(req, configSchema)
+  if (!body.ok) return body.response
+  const { name, city, cnpj, pastorName, pastorProntuario } = body.data
 
   const church = await prisma.church.update({
     where: { id: result.data.churchId },
     data: {
-      ...(name?.trim() ? { name: name.trim() } : {}),
-      ...(city?.trim() ? { city: city.trim() } : {}),
-      cnpj: cnpj?.trim() || null,
-      pastorName: pastorName?.trim() || null,
-      pastorProntuario: pastorProntuario?.trim() || null,
+      ...(name ? { name } : {}),
+      ...(city ? { city } : {}),
+      cnpj,
+      pastorName,
+      pastorProntuario,
     },
   })
 

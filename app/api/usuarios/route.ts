@@ -1,7 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import { requireChurchAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { hashPassword, passwordError } from '@/lib/password'
+import { hashPassword } from '@/lib/password'
+import { emailField, LIMITS, passwordField, readBody, requiredText, userRoleField } from '@/lib/validation'
+
+const createSchema = z.object({
+  name: requiredText('Nome', LIMITS.name),
+  email: emailField,
+  password: passwordField,
+  role: userRoleField.optional(),
+})
 
 export async function GET(req: NextRequest) {
   const result = await requireChurchAdmin(req)
@@ -20,18 +29,11 @@ export async function POST(req: NextRequest) {
   const result = await requireChurchAdmin(req)
   if (!result.ok) return result.response
 
-  const { name, email, password, role } = await req.json()
+  const body = await readBody(req, createSchema)
+  if (!body.ok) return body.response
+  const { name, email, password, role } = body.data
 
-  if (!name?.trim() || !email?.trim() || !password) {
-    return NextResponse.json({ error: 'Campos obrigatórios faltando' }, { status: 400 })
-  }
-
-  const pwError = passwordError(password)
-  if (pwError) {
-    return NextResponse.json({ error: pwError }, { status: 400 })
-  }
-
-  const existing = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } })
+  const existing = await prisma.user.findUnique({ where: { email } })
   if (existing) {
     return NextResponse.json({ error: 'E-mail já cadastrado' }, { status: 409 })
   }
@@ -39,10 +41,10 @@ export async function POST(req: NextRequest) {
   const passwordHash = await hashPassword(password)
   const user = await prisma.user.create({
     data: {
-      email: email.toLowerCase().trim(),
+      email,
       passwordHash,
-      name: name.trim(),
-      role: role === 'ADMIN' ? 'ADMIN' : 'MEMBER',
+      name,
+      role: role ?? 'MEMBER',
       churchId: result.data.churchId,
     },
     select: { id: true, name: true, email: true, role: true, active: true, createdAt: true },

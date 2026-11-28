@@ -17,9 +17,11 @@ export async function POST(request: NextRequest) {
   const notJson = rejectNonJson(request)
   if (notJson) return notJson
 
-  const { email, password } = await request.json()
+  const body = await request.json().catch(() => null)
+  const email: unknown = body?.email
+  const password: unknown = body?.password
 
-  if (!email || !password) {
+  if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
     return NextResponse.json({ error: 'Email e senha são obrigatórios' }, { status: 400 })
   }
 
@@ -37,12 +39,12 @@ export async function POST(request: NextRequest) {
 
   // Always run bcrypt to prevent timing-based email enumeration
   if (!user || !user.active) {
-    await verifyPassword(String(password), await getDummyHash())
+    await verifyPassword(password, await getDummyHash())
     await recordLoginFailure(key, ip)
     return NextResponse.json({ error: 'Credenciais inválidas' }, { status: 401 })
   }
 
-  const valid = await verifyPassword(String(password), user.passwordHash)
+  const valid = await verifyPassword(password, user.passwordHash)
   if (!valid) {
     await recordLoginFailure(key, ip)
     return NextResponse.json({ error: 'Credenciais inválidas' }, { status: 401 })

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireChurchSession } from "@/lib/auth";
 import { NextRequest } from "next/server";
+import { parseIntParam, YEAR_RANGE } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +19,14 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "year, monthStart e monthEnd são obrigatórios" }, { status: 400 });
   }
 
-  const y = Number(year);
-  const ms = Number(monthStart);
-  const me = Number(monthEnd);
+  const y = parseIntParam(year, ...YEAR_RANGE);
+  const ms = parseIntParam(monthStart, 1, 12);
+  const me = parseIntParam(monthEnd, 1, 12);
+  if (y === null) {
+    return Response.json({ error: "Ano inválido" }, { status: 400 });
+  }
 
-  if (ms > me || ms < 1 || me > 12) {
+  if (ms === null || me === null || ms > me) {
     return Response.json({ error: "Intervalo de meses inválido" }, { status: 400 });
   }
 

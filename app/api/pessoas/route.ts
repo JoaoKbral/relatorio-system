@@ -8,6 +8,7 @@ import { requireChurchSession } from "@/lib/auth";
 import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { isPersonRole } from "@/lib/roles";
+import { LIMITS } from "@/lib/validation";
 
 type PersonRow = {
   id: number;
@@ -54,10 +55,13 @@ export async function POST(req: NextRequest) {
 
   const body = (await req.json().catch(() => null)) as { name?: unknown; roles?: unknown } | null;
   const name = typeof body?.name === "string" ? body.name : "";
-  const roles = Array.isArray(body?.roles) ? body.roles.filter((r): r is string => typeof r === "string" && isPersonRole(r)) : [];
+  const roles = Array.isArray(body?.roles) ? body.roles.slice(0, 20).filter((r): r is string => typeof r === "string" && isPersonRole(r)) : [];
 
   if (!name.trim()) {
     return Response.json({ error: "Nome é obrigatório" }, { status: 400 });
+  }
+  if (name.trim().length > LIMITS.name) {
+    return Response.json({ error: `Nome muito longo (máximo ${LIMITS.name} caracteres)` }, { status: 400 });
   }
 
   const existing = await prisma.$queryRaw<PersonRow[]>(

@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import { requireChurchAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { notFound, parseId, readBody, userRoleField } from '@/lib/validation'
+
+const updateSchema = z.object({
+  role: userRoleField.optional(),
+  // A real boolean: Boolean("false") is true, so a string would re-enable a user.
+  active: z.boolean({ error: 'Valor de ativo inválido' }).optional(),
+})
 
 export async function PUT(
   req: NextRequest,
@@ -9,14 +17,16 @@ export async function PUT(
   const result = await requireChurchAdmin(req)
   if (!result.ok) return result.response
 
-  const { id } = await params
-  const { role, active } = await req.json()
+  const id = parseId((await params).id)
+  if (!id) return notFound()
+
+  const body = await readBody(req, updateSchema)
+  if (!body.ok) return body.response
+  const { role, active } = body.data
 
   // Ensure the user belongs to the same church
-  const existing = await prisma.user.findUnique({ where: { id: Number(id) } })
-  if (!existing || existing.churchId !== result.data.churchId) {
-    return NextResponse.json({ error: 'Não encontrado' }, { status: 404 })
-  }
+  const existing = await prisma.user.findUnique({ where: { id } })
+  if (!existing || existing.churchId !== result.data.churchId) return notFound()
 
   // Same rule as DELETE: an admin cannot demote, deactivate or re-enable
   // themselves; another admin has to do it.
@@ -25,11 +35,8 @@ export async function PUT(
   }
 
   const user = await prisma.user.update({
-    where: { id: Number(id) },
-    data: {
-      ...(role !== undefined ? { role: role === 'ADMIN' ? 'ADMIN' : 'MEMBER' } : {}),
-      ...(active !== undefined ? { active: Boolean(active) } : {}),
-    },
+    where: { id },
+    data: { role, active },
     select: { id: true, name: true, email: true, role: true, active: true },
   })
 
@@ -43,18 +50,17 @@ export async function DELETE(
   const result = await requireChurchAdmin(req)
   if (!result.ok) return result.response
 
-  const { id } = await params
+  const id = parseId((await params).id)
+  if (!id) return notFound()
 
-  const existing = await prisma.user.findUnique({ where: { id: Number(id) } })
-  if (!existing || existing.churchId !== result.data.churchId) {
-    return NextResponse.json({ error: 'Não encontrado' }, { status: 404 })
-  }
+  const existing = await prisma.user.findUnique({ where: { id } })
+  if (!existing || existing.churchId !== result.data.churchId) return notFound()
 
   // Prevent deleting yourself
   if (existing.id === result.data.userId) {
     return NextResponse.json({ error: 'Não é possível excluir seu próprio usuário' }, { status: 400 })
   }
 
-  await prisma.user.update({ where: { id: Number(id) }, data: { active: false } })
+  await prisma.user.update({ where: { id }, data: { active: false } })
   return new Response(null, { status: 204 })
 }

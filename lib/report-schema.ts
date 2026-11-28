@@ -1,11 +1,17 @@
 // Shape of a report as sent by the form to POST/PUT /api/relatorios.
 // Shared by the client (payload type) and the server (validation).
 import { z } from "zod";
+import { MAX_DB_INT } from "@/lib/db-limits";
 
 export const MAX_RESPONSIBLE_DEACONS = 2;
 const TREASURER_REQUIRED = "Selecione o tesoureiro responsável pelo relatório.";
 
-const count = z.coerce.number().int().min(0, "Valores não podem ser negativos.");
+const count = z.coerce
+  .number()
+  .int()
+  .min(0, "Valores não podem ser negativos.")
+  .max(1_000_000, "Valor muito alto.");
+const dbId = (message?: string) => z.int(message).positive(message).max(MAX_DB_INT, message);
 const money = z.coerce
   .number()
   .min(0, "Valores não podem ser negativos.")
@@ -23,7 +29,7 @@ export const titherInputSchema = z.object({
 });
 
 export const reportDeaconInputSchema = z.object({
-  personId: z.int().positive(),
+  personId: dbId(),
   responsible: z.boolean(),
 });
 
@@ -42,7 +48,7 @@ export const reportInputSchema = z
     visitantes: count,
     criancasApresentadas: count,
     totalPresentes: count,
-    treasurerId: z.int(TREASURER_REQUIRED).positive(TREASURER_REQUIRED),
+    treasurerId: dbId(TREASURER_REQUIRED),
     deacons: z
       .array(reportDeaconInputSchema)
       .min(1, "Selecione ao menos um diácono em serviço.")
