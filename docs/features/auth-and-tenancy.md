@@ -46,4 +46,4 @@ Not run while writing this doc. With `.env` set and `npm run dev`:
 5. `curl -X POST localhost:3000/api/auth/login -H 'Content-Type: text/plain' -d '{}'`: 415.
 6. `curl -sD - -o /dev/null localhost:3000/login`: shows `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`; an `/api/*` response shows the strict CSP.
 
-Steps 5 and 6 were run against `next start` on 2026-11-28 and passed. Steps 1-4 need the `sessionVersion` migration on the database.
+Run on 2026-11-28 with `next start` against the real database, using a throwaway church that was deleted afterwards: steps 4-6 passed (deactivated MEMBER: `/api/auth/me` 401, `/relatorios` 307 to `/login`). Also checked: an ADMIN editing itself gets 400; change-password rejects a number and a 74-byte password and accepts 72 bytes; after it, the old cookie gets 401 and the new one 200. Send accented test bodies from a UTF-8 file (`--data-binary @file`): Git Bash on Windows garbles accents typed in a curl argument. Steps 1-3 were not run.
