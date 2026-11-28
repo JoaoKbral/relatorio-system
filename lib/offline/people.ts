@@ -1,6 +1,7 @@
 // The church's active people, from the server when online and from the device
 // copy when not. The copy is refreshed on every successful load. Browser only.
 import { loadPeople, savePeople, type CachedPerson } from "./db";
+import { markSynced } from "./clear";
 
 const TIMEOUT_MS = 8_000;
 
@@ -25,6 +26,8 @@ async function fetchAllPeople(): Promise<CachedPerson[]> {
 export async function getPeople(churchId?: number | null): Promise<{ people: CachedPerson[]; offline: boolean }> {
   try {
     const people = await fetchAllPeople();
+    // A 200 here means internet and a valid session: the offline data is fresh.
+    markSynced();
     if (churchId) await savePeople(churchId, people).catch(() => {});
     return { people, offline: false };
   } catch (e) {
