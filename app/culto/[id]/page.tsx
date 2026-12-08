@@ -71,7 +71,7 @@ export default async function ViewReportPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Link
           href="/relatorios"
           className={cn(buttonVariants({ variant: "outline", size: "icon" }))}
@@ -89,7 +89,14 @@ export default async function ViewReportPage({
           Editar
         </Link>
         <DeleteButton id={report.id} />
-        <DownloadButton id={report.id} dataCulto={report.dataCulto} horario={report.horario} />
+        <DownloadButton id={report.id} dataCulto={report.dataCulto} horario={report.horario} format="pdf" />
+        <DownloadButton
+          id={report.id}
+          dataCulto={report.dataCulto}
+          horario={report.horario}
+          format="docx"
+          variant="outline"
+        />
       </div>
 
       <Section title="Culto">

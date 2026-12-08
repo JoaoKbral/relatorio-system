@@ -4,12 +4,14 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { downloadReportDocx } from "@/lib/download";
+import { downloadReport } from "@/lib/download";
+import type { ReportFormat } from "@/lib/report-filename";
 
 interface Props {
   id: number;
   dataCulto: string | Date;
   horario: string;
+  format: ReportFormat;
   label?: string;
   size?: "sm" | "default";
   variant?: "default" | "outline";
@@ -20,7 +22,8 @@ export default function DownloadButton({
   id,
   dataCulto,
   horario,
-  label = "DOCX",
+  format,
+  label = format.toUpperCase(),
   size = "sm",
   variant = "default",
   className,
@@ -30,7 +33,7 @@ export default function DownloadButton({
   async function handleDownload() {
     setDownloading(true);
     try {
-      await downloadReportDocx(id, dataCulto, horario);
+      await downloadReport(id, dataCulto, horario, format);
     } catch {
       toast.error("Erro ao baixar o relatório.");
     } finally {

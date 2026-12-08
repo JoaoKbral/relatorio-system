@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { saveBlob } from "@/lib/download";
+import type { ReportFormat } from "@/lib/report-filename";
 import { MONTHS, MONTH_ITEMS } from "@/lib/months";
 
 const MONTH_FILTER_ITEMS = { todos: "Todos", ...MONTH_ITEMS };
@@ -123,19 +124,26 @@ export default function RelatoriosPage() {
     }
   }
 
-  async function downloadZip(ids: number[]) {
+  /** DOCX files come in a ZIP; PDFs come as a single file, ready to print. */
+  async function downloadMany(ids: number[], format: ReportFormat) {
     if (ids.length === 0) return;
+    const type = format === "pdf" ? "pdf" : "zip";
+    const errorMessage = `Erro ao gerar ${type.toUpperCase()}.`;
     setDownloading(true);
     try {
-      const res = await fetch("/api/relatorios/download-zip", {
+      const res = await fetch(`/api/relatorios/download-${type}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids }),
       });
-      if (!res.ok) { toast.error("Erro ao gerar ZIP."); return; }
-      saveBlob(await res.blob(), "REFC-relatorios.zip");
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        toast.error(data?.error ?? errorMessage);
+        return;
+      }
+      saveBlob(await res.blob(), `REFC-relatorios.${type}`);
     } catch {
-      toast.error("Erro ao gerar ZIP.");
+      toast.error(errorMessage);
     } finally {
       setDownloading(false);
     }
@@ -198,25 +206,30 @@ export default function RelatoriosPage() {
               />
               {allSelected ? "Desmarcar todos" : "Selecionar todos"}
             </label>
-            <div className="flex gap-2 ml-auto">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={selectedIds.size === 0 || downloading}
-                onClick={() => downloadZip([...selectedIds])}
-              >
-                <Download className="w-4 h-4 mr-1" />
-                Baixar selecionados ({selectedIds.size})
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={downloading}
-                onClick={() => downloadZip(reports.map((r) => r.id))}
-              >
-                <Download className="w-4 h-4 mr-1" />
-                Baixar todos ({reports.length})
-              </Button>
+            <div className="flex flex-col gap-2 ml-auto">
+              {[
+                { label: "Baixar selecionados", ids: [...selectedIds] },
+                { label: "Baixar todos", ids: reports.map((r) => r.id) },
+              ].map(({ label, ids }) => (
+                <div key={label} className="flex items-center justify-end gap-2">
+                  <span className="text-sm">
+                    {label} ({ids.length})
+                  </span>
+                  {(["pdf", "docx"] as const).map((format) => (
+                    <Button
+                      key={format}
+                      size="sm"
+                      variant="outline"
+                      disabled={ids.length === 0 || downloading}
+                      onClick={() => downloadMany(ids, format)}
+                      aria-label={`${label} em ${format.toUpperCase()}`}
+                    >
+                      <Download className="w-4 h-4 mr-1" />
+                      {format.toUpperCase()}
+                    </Button>
+                  ))}
+                </div>
+              ))}
             </div>
           </div>
 

@@ -44,7 +44,7 @@ export default function ReportCard({
         selected && "ring-2 ring-blue-500"
       )}
     >
-      <CardContent className="flex items-center gap-3 py-4">
+      <CardContent className="flex flex-wrap items-center gap-3 py-4">
         {onToggle && (
           <input
             type="checkbox"
@@ -54,7 +54,7 @@ export default function ReportCard({
             aria-label={`Selecionar relatório de ${dateStr}`}
           />
         )}
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-48">
           <p className="font-semibold text-base">
             {diaDaSemana}, {dateStr} — {horario}
           </p>
@@ -62,7 +62,7 @@ export default function ReportCard({
             Pregador: {pregador} · {totalPresentes} presentes
           </p>
         </div>
-        <div className="flex gap-2 shrink-0">
+        <div className="flex gap-2 shrink-0 ml-auto">
           <Link
             href={`/culto/${id}`}
             className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
@@ -70,7 +70,8 @@ export default function ReportCard({
             <Eye className="w-4 h-4 mr-1" />
             Ver
           </Link>
-          <DownloadButton id={id} dataCulto={dataCulto} horario={horario} variant="outline" />
+          <DownloadButton id={id} dataCulto={dataCulto} horario={horario} format="pdf" variant="outline" />
+          <DownloadButton id={id} dataCulto={dataCulto} horario={horario} format="docx" variant="outline" />
           {onDelete && (
             <Button
               variant={confirmDelete ? "destructive" : "outline"}
