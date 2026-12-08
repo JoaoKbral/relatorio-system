@@ -1,5 +1,5 @@
 // Browser-only helpers for downloading generated report files.
-import { reportFileName } from "@/lib/report-filename";
+import { reportFileName, type ReportFormat } from "@/lib/report-filename";
 
 /** Saves a blob through a temporary <a download> link. */
 export function saveBlob(blob: Blob, fileName: string): void {
@@ -11,13 +11,14 @@ export function saveBlob(blob: Blob, fileName: string): void {
   URL.revokeObjectURL(url);
 }
 
-/** Downloads one report's DOCX. Throws if the server fails. */
-export async function downloadReportDocx(
+/** Downloads one report. Throws if the server fails. */
+export async function downloadReport(
   id: number,
   dataCulto: string | Date,
-  horario: string
+  horario: string,
+  format: ReportFormat
 ): Promise<void> {
-  const res = await fetch(`/api/relatorios/${id}/download`);
+  const res = await fetch(`/api/relatorios/${id}/download?format=${format}`);
   if (!res.ok) throw new Error(`Download failed: ${res.status}`);
-  saveBlob(await res.blob(), reportFileName(dataCulto, horario));
+  saveBlob(await res.blob(), reportFileName(dataCulto, horario, format));
 }

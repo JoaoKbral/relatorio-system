@@ -59,7 +59,18 @@ export default function NovoCultoPage() {
             id={saved.id}
             dataCulto={saved.dataCulto}
             horario={saved.horario}
-            label="Baixar Relatório"
+            format="pdf"
+            label="Baixar em PDF (para imprimir)"
+            size="default"
+            variant="outline"
+            className="w-full"
+          />
+          <DownloadButton
+            id={saved.id}
+            dataCulto={saved.dataCulto}
+            horario={saved.horario}
+            format="docx"
+            label="Baixar em DOCX (Word)"
             size="default"
             variant="outline"
             className="w-full"

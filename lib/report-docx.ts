@@ -65,18 +65,18 @@ export type ReportForDocx = Prisma.ReportGetPayload<{ include: typeof reportForD
 const TEMPLATE_PATH = path.join(process.cwd(), "public", "template", "REFC-template.docx");
 
 // Tither slots are numbered in the template ({{nomeDizimista1}}…{{nomeDizimista10}}).
-const TITHERS_PER_PAGE = 10;
+export const TITHERS_PER_PAGE = 10;
 // Pastor and special-visitor slots are repeated un-numbered tags; how many there
 // are is counted from the template, so editing the template needs no code change.
-const REPEATED_TAGS = ["pastorPresente", "visitaEspecial"] as const;
+export const REPEATED_TAGS = ["pastorPresente", "visitaEspecial"] as const;
 
 // Box a signature is scaled into (keeping its proportions), in EMU (1 cm = 360000).
-const SIGNATURE_MAX_WIDTH = 4.5 * 360000;
-const SIGNATURE_MAX_HEIGHT = 1.3 * 360000;
+export const SIGNATURE_MAX_WIDTH = 4.5 * 360000;
+export const SIGNATURE_MAX_HEIGHT = 1.3 * 360000;
 // Approximate height of a 9pt text line, used to centre the image on the line,
 // plus a small downward nudge so tall signatures clear the row above.
-const LINE_HEIGHT = 0.4 * 360000;
-const SIGNATURE_NUDGE_DOWN = 0.1 * 360000;
+export const LINE_HEIGHT = 0.4 * 360000;
+export const SIGNATURE_NUDGE_DOWN = 0.1 * 360000;
 
 // ─── Formatting ──────────────────────────────────────────────────────────────
 
@@ -89,6 +89,71 @@ function formatDate(date: Date): string {
   return new Date(date).toLocaleDateString("pt-BR", { timeZone: "UTC" });
 }
 
+// ─── Content ─────────────────────────────────────────────────────────────────
+
+export interface ReportContent {
+  /** Single-value tags, already formatted. The same on every page. */
+  fields: Record<string, string>;
+  repeated: Record<(typeof REPEATED_TAGS)[number], string[]>;
+  tithers: { name: string; value: string }[];
+  /** Signature tag → image, or null when that person has none. */
+  signatures: Record<string, DocxSignature | null>;
+  numPages: number;
+}
+
+/** What is printed on the form, by template tag. Shared by the DOCX and the PDF. */
+export function reportContent(report: ReportForDocx, churchData: ChurchData): ReportContent {
+  // Responsible deacons and treasurer. Old reports that could not be linked to
+  // people during the migration still have the names in the deprecated columns.
+  const deacons: DocxPerson[] = report.deacons.length
+    ? report.deacons.map((d) => d.person)
+    : report.diaconosResponsaveis.map((name) => ({ name, signature: null }));
+  const treasurer: DocxPerson | null =
+    report.treasurer ??
+    (report.responsavelPeloRelatorio ? { name: report.responsavelPeloRelatorio, signature: null } : null);
+
+  const fields: Record<string, string> = {
+    ...churchData,
+    dataCulto: formatDate(report.dataCulto),
+    diaDaSemana: report.diaDaSemana,
+    horario: report.horario,
+    pregador: report.pregador,
+    TestemunhoDeCura: String(report.testemunhoCura),
+    conversoes: String(report.conversoes),
+    batizadosNoEspiritoSanto: String(report.batizadosEspirito),
+    visitantes: String(report.visitantes),
+    QuantidadeDeDiaconosPresentes: String(report.diaconosServico),
+    criancasApresentadas: String(report.criancasApresentadas),
+    presentes: String(report.totalPresentes),
+    totalOfertasGerais: formatCurrency(report.totalOfertasGerais),
+    totalOfertasEspeciais: formatCurrency(report.totalOfertasEspeciais),
+    // The field was removed (values folded into special offerings), but the
+    // official REFC template still has the row: print it as zero.
+    outrasEntradas: formatCurrency(new Decimal(0)),
+    arrecadacaoTotal: formatCurrency(report.arrecadacaoTotal),
+    totalOfertasMissoes: formatCurrency(report.totalOfertasMissoes),
+    totalDizimos: formatCurrency(report.totalDizimos),
+    responsavelPeloRelatorio: treasurer?.name ?? "",
+  };
+  const signatures: ReportContent["signatures"] = {
+    assinaturaResponsavelPeloRelatorio: treasurer?.signature ?? null,
+  };
+  [1, 2].forEach((n) => {
+    fields[`diaconoResponsavel${n}`] = deacons[n - 1]?.name ?? "";
+    signatures[`assinaturaDiaconoResponsavel${n}`] = deacons[n - 1]?.signature ?? null;
+  });
+
+  return {
+    fields,
+    repeated: { pastorPresente: report.pastoresPresentes, visitaEspecial: report.visitasEspeciais },
+    tithers: [...report.tithers]
+      .sort((a, b) => a.order - b.order)
+      .map((t) => ({ name: t.personName, value: formatCurrency(t.value) })),
+    signatures,
+    numPages: Math.max(1, Math.ceil(report.tithers.length / TITHERS_PER_PAGE)),
+  };
+}
+
 // ─── Template XML helpers ────────────────────────────────────────────────────
 
 /**
@@ -97,7 +162,7 @@ function formatDate(date: Date): string {
  * processing below does not, so first move each tag's text into the run where
  * the tag starts.
  */
-function mergeSplitTags(xml: string): string {
+export function mergeSplitTags(xml: string): string {
   return xml.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, (para) => {
     if (!para.includes("{")) return para;
 
@@ -134,6 +199,13 @@ function mergeSplitTags(xml: string): string {
     }
     return out;
   });
+}
+
+/** Forces every explicit font size to 9pt (18 half-points). */
+export function normalizeFontSizes(xml: string): string {
+  return xml
+    .replace(/<w:sz w:val="\d+"\s*\/>/g, '<w:sz w:val="18"/>')
+    .replace(/<w:szCs w:val="\d+"\s*\/>/g, '<w:szCs w:val="18"/>');
 }
 
 /** Gives every drawing in the document a unique id (pages repeat the template's images). */
@@ -240,17 +312,8 @@ function insertSignatures(zip: PizZip, signatures: Map<string, DocxSignature>, n
 export function generateReportDocx(report: ReportForDocx, churchData: ChurchData): Buffer {
   const zip = new PizZip(fs.readFileSync(TEMPLATE_PATH));
 
-  const tithers = [...report.tithers].sort((a, b) => a.order - b.order);
-  const numPages = Math.max(1, Math.ceil(tithers.length / TITHERS_PER_PAGE));
-
-  // Responsible deacons and treasurer. Old reports that could not be linked to
-  // people during the migration still have the names in the deprecated columns.
-  const deacons: DocxPerson[] = report.deacons.length
-    ? report.deacons.map((d) => d.person)
-    : report.diaconosResponsaveis.map((name) => ({ name, signature: null }));
-  const treasurer: DocxPerson | null =
-    report.treasurer ??
-    (report.responsavelPeloRelatorio ? { name: report.responsavelPeloRelatorio, signature: null } : null);
+  const content = reportContent(report, churchData);
+  const { tithers, numPages } = content;
 
   // --- Split the template body and repeat it once per page of tithers ---
   const rawXml = mergeSplitTags(zip.file("word/document.xml")!.asText());
@@ -282,42 +345,18 @@ export function generateReportDocx(report: ReportForDocx, churchData: ChurchData
   );
 
   // --- Render data ---
-  const data: Record<string, string> = {
-    ...churchData,
-    dataCulto: formatDate(report.dataCulto),
-    diaDaSemana: report.diaDaSemana,
-    horario: report.horario,
-    pregador: report.pregador,
-    TestemunhoDeCura: String(report.testemunhoCura),
-    conversoes: String(report.conversoes),
-    batizadosNoEspiritoSanto: String(report.batizadosEspirito),
-    visitantes: String(report.visitantes),
-    QuantidadeDeDiaconosPresentes: String(report.diaconosServico),
-    criancasApresentadas: String(report.criancasApresentadas),
-    presentes: String(report.totalPresentes),
-    totalOfertasGerais: formatCurrency(report.totalOfertasGerais),
-    totalOfertasEspeciais: formatCurrency(report.totalOfertasEspeciais),
-    // The field was removed (values folded into special offerings), but the
-    // official REFC template still has the row: print it as zero.
-    outrasEntradas: formatCurrency(new Decimal(0)),
-    arrecadacaoTotal: formatCurrency(report.arrecadacaoTotal),
-    totalOfertasMissoes: formatCurrency(report.totalOfertasMissoes),
-    totalDizimos: formatCurrency(report.totalDizimos),
-    responsavelPeloRelatorio: treasurer?.name ?? "",
-  };
-
+  const data = { ...content.fields };
   for (let i = 1; i <= numPages * TITHERS_PER_PAGE; i++) {
     const t = tithers[i - 1];
-    data[`nomeDizimista${i}`] = t?.personName ?? "";
-    data[`valorDizimo${i}`] = t ? formatCurrency(t.value) : "";
+    data[`nomeDizimista${i}`] = t?.name ?? "";
+    data[`valorDizimo${i}`] = t?.value ?? "";
   }
   // Pastors and special visitors repeat on every page. Names beyond the
   // template's slots are not printed.
-  const repeatedValues = { pastorPresente: report.pastoresPresentes, visitaEspecial: report.visitasEspeciais };
   for (const tag of REPEATED_TAGS) {
     for (let page = 0; page < numPages; page++) {
       for (let i = 1; i <= slots[tag]; i++) {
-        data[`${tag}${page * slots[tag] + i}`] = repeatedValues[tag][i - 1] ?? "";
+        data[`${tag}${page * slots[tag] + i}`] = content.repeated[tag][i - 1] ?? "";
       }
     }
   }
@@ -325,19 +364,10 @@ export function generateReportDocx(report: ReportForDocx, churchData: ChurchData
   // Signature tags render as markers, replaced by images after rendering.
   const signatures = new Map<string, DocxSignature>();
   const sigNonce = newSignatureNonce();
-  const signatureSlot = (tag: string, person: DocxPerson | null | undefined) => {
-    if (person?.signature) {
-      signatures.set(tag, person.signature);
-      data[tag] = signatureMarker(sigNonce, tag);
-    } else {
-      data[tag] = "";
-    }
-  };
-  [1, 2].forEach((n) => {
-    data[`diaconoResponsavel${n}`] = deacons[n - 1]?.name ?? "";
-    signatureSlot(`assinaturaDiaconoResponsavel${n}`, deacons[n - 1]);
-  });
-  signatureSlot("assinaturaResponsavelPeloRelatorio", treasurer);
+  for (const [tag, signature] of Object.entries(content.signatures)) {
+    if (signature) signatures.set(tag, signature);
+    data[tag] = signature ? signatureMarker(sigNonce, tag) : "";
+  }
 
   const doc = new Docxtemplater(zip, {
     paragraphLoop: true,
@@ -349,11 +379,7 @@ export function generateReportDocx(report: ReportForDocx, churchData: ChurchData
 
   const outZip = doc.getZip();
 
-  // Normalize all font sizes to 9pt (18 half-points).
-  let docXml = outZip.file("word/document.xml")!.asText();
-  docXml = docXml.replace(/<w:sz w:val="\d+"\s*\/>/g, '<w:sz w:val="18"/>');
-  docXml = docXml.replace(/<w:szCs w:val="\d+"\s*\/>/g, '<w:szCs w:val="18"/>');
-  outZip.file("word/document.xml", docXml);
+  outZip.file("word/document.xml", normalizeFontSizes(outZip.file("word/document.xml")!.asText()));
 
   insertSignatures(outZip, signatures, sigNonce);
   outZip.file("word/document.xml", renumberDrawingIds(outZip.file("word/document.xml")!.asText()));

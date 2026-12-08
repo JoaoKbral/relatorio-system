@@ -1,6 +1,8 @@
 // File names for downloaded REFC reports. Used on the server (Content-Disposition,
 // ZIP entries) and the client (the <a download> name), so they always match.
 
+export type ReportFormat = "docx" | "pdf";
+
 /** "19:30" → "19h30", "10:00" → "10h". Returns "" for anything else. */
 export function formatHorario(horario: string | null | undefined): string {
   const match = /^(\d{1,2}):(\d{2})/.exec(horario ?? "");
@@ -18,9 +20,13 @@ function formatDate(dataCulto: Date | string): string {
 }
 
 /** e.g. "REFC-09-11-2026-19h30.docx" */
-export function reportFileName(dataCulto: Date | string, horario?: string | null): string {
+export function reportFileName(
+  dataCulto: Date | string,
+  horario: string | null | undefined,
+  format: ReportFormat
+): string {
   const time = formatHorario(horario);
-  return `REFC-${formatDate(dataCulto)}${time ? `-${time}` : ""}.docx`;
+  return `REFC-${formatDate(dataCulto)}${time ? `-${time}` : ""}.${format}`;
 }
 
 /** Appends -2, -3, … to names already used, e.g. inside a ZIP. */

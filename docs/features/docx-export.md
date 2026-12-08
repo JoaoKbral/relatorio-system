@@ -4,12 +4,12 @@
 Turns a saved service report into the official REFC "Relatório Estatístico e Financeiro do Culto" Word document, filled with the church's details, the report data and the signatures of the responsible deacons and the treasurer. Reports download one at a time or several at once as a ZIP.
 
 ## Key files
-- `lib/report-docx.ts` - `generateReportDocx(report, churchData)`, the `reportForDocx` Prisma include, `churchDocxData`
+- `lib/report-docx.ts` - `generateReportDocx(report, churchData)`, `reportContent` (the printed values, shared with the [PDF export](pdf-export.md)), the `reportForDocx` Prisma include, `churchDocxData`
 - `lib/report-filename.ts` - `reportFileName` (`REFC-08-11-2026-19h30.docx`) and `uniqueFileNames`, used by server and client
 - `lib/download.ts` - browser download helpers used by `DownloadButton`, `ReportCard`, the new-report page and `/relatorios`
 - `public/template/REFC-template.docx` - the template actually used, edited by hand in Word
 - `public/template/REFC-RelatorioEstatisticoeFinanceirodoCulto.docx` - the original form, kept as source
-- `app/api/relatorios/[id]/download/route.ts` - single download
+- `app/api/relatorios/[id]/download/route.ts` - single download (`?format=pdf` for PDF)
 - `app/api/relatorios/download-zip/route.ts` - POST `{ ids }` (1-100) returns `REFC-relatorios.zip`
 
 ## How it works
@@ -21,6 +21,7 @@ Turns a saved service report into the official REFC "Relatório Estatístico e F
 6. `renumberDrawingIds` makes every `wp:docPr` id unique, because repeated pages copy the template's logo.
 
 ## Decisions and gotchas
+- After editing the template, also regenerate the PDF form; see [PDF export](pdf-export.md).
 - The signature marker must stay unguessable. User text (preacher, pastors, tithers, church fields) is rendered before the markers are replaced, so with a fixed `[[SIG:tag]]` anyone could type it into a name and get a copy of the treasurer's or deacon's signature at that spot. With the nonce, typed markers print literally.
 - Tag names are a contract between `lib/report-docx.ts` and the template. Renaming one side only leaves a blank field, not an error. `responsavelPeloRelatorio` prints the treasurer's name.
 - The official template still has an "Outras Entradas" row (`{{outrasEntradas}}`). The field was removed from reports, so `lib/report-docx.ts` always prints R$ 0,00 there, keeping the printed form complete.
